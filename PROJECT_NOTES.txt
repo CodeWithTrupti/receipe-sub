@@ -1,0 +1,233 @@
+================================================================
+INGREDIENT SUBSTITUTION SUGGESTER — PROJECT NOTES
+================================================================
+
+Goal
+----
+Given an ingredient (optionally with recipe context), suggest
+substitutes by analyzing food-related text. The intuition:
+ingredients that appear in similar recipe contexts (similar
+surrounding ingredients) are interchangeable. This is the
+"distributional hypothesis" applied to cooking.
+
+Example:
+  butter -> margarine, coconut oil, shortening, vegetable oil
+  chicken -> tofu, tempeh, chickpeas, lentils
+  parmesan -> pecorino, feta, cheddar, mozzarella
+
+
+================================================================
+HOW IT WORKS (3 layers)
+================================================================
+
+1) WORD2VEC EMBEDDINGS  (src/train_w2v.py)
+   - Treat each recipe's ingredient list as a "sentence".
+   - Train skip-gram Word2Vec to learn a vector for each ingredient.
+   - Ingredients in similar recipes end up with similar vectors.
+   - To find substitutes: nearest neighbors in vector space.
+
+2) SENTENCE-TRANSFORMER RE-RANKER  (src/rerank.py)
+   - When you provide context like "chocolate chip cookies",
+     encode "<context>. uses <candidate>." with MiniLM.
+   - Re-rank Word2Vec candidates by cosine similarity to the
+     original-in-context. This boosts context-appropriate subs
+     (e.g. coconut oil for cookies, ghee for curry).
+
+3) DIETARY FILTERS  (src/filters.py)
+   - Hard exclusion lists for vegan / vegetarian / gluten_free /
+     nut_free / dairy_free. Applied after ranking.
+
+
+================================================================
+FILES IN THIS PROJECT
+================================================================
+
+recipe-sub/
+  requirements.txt          pip dependencies
+  README.md                 quick-start instructions
+  app.py                    Streamlit UI
+  src/
+    preprocess.py           cleans raw ingredient strings
+                            ("1 cup chopped onions" -> "onion")
+    sample_data.py          built-in synthetic recipe corpus
+                            (~860 recipes, no download needed)
+    train_w2v.py            trains Word2Vec, saves to models/
+    substitute.py           main API: get_substitutes(...)
+    rerank.py               context-based re-ranking (MiniLM)
+    filters.py              dietary exclusion lists
+  data/
+    clean_ingredients.txt   normalized corpus (one recipe/line)
+  models/
+    ingredient_w2v.model    trained Word2Vec model
+
+
+================================================================
+COMMANDS YOU CAN RUN
+================================================================
+
+# install once
+pip install -r requirements.txt
+
+# rebuild corpus (after editing sample_data.py)
+python src/preprocess.py
+
+# train the model
+python src/train_w2v.py
+
+# query from the command line
+python src/substitute.py butter
+python src/substitute.py butter "chocolate chip cookies"
+python src/substitute.py chicken
+
+# launch the web UI
+streamlit run app.py
+
+
+================================================================
+WHAT'S WORKING NOW (verified)
+================================================================
+
+butter   -> coconut_oil, shortening, vegetable_oil, margarine
+milk     -> buttermilk, ...
+chicken  -> beef, pork, chickpea, lentil, tempeh
+parmesan -> feta, cheddar, pecorino, mozzarella, ricotta
+
+vegan filter on butter   -> drops dairy substitutes
+vegetarian filter on chicken -> tofu, tempeh, chickpeas, lentils
+
+
+================================================================
+EVALUATION  (eval/)
+================================================================
+
+eval/pairs.json    20 hand-curated (ingredient -> [valid subs])
+eval/evaluate.py   computes top-K accuracy and MRR
+
+Run:
+  python eval/evaluate.py 5
+
+Current scores on the synthetic corpus:
+  Word2Vec  -> top-5 = 100%, MRR = 0.867
+  FastText  -> top-5 = 100%, MRR = 0.883   <-- now default
+
+NOTE: 100% accuracy here is a sanity baseline — the eval pairs
+mirror the same group structure the synthetic data was generated
+from. Real generalization needs RecipeNLG (see step [1] below).
+
+To use Word2Vec instead of FastText:
+  python src/train_w2v.py            (no flag)
+To use FastText (default for unseen ingredients):
+  python src/train_w2v.py --fasttext
+
+
+================================================================
+LOAD A REAL DATASET (RecipeNLG)
+================================================================
+
+A loader is ready at src/load_recipenlg.py:
+
+  1. Download RecipeNLG: https://recipenlg.cs.put.poznan.pl/
+     (free, requires acknowledging terms; or Kaggle)
+  2. Place the CSV at  data/recipes.csv
+  3. python src/load_recipenlg.py --limit 100000
+  4. python src/train_w2v.py --fasttext
+  5. python eval/evaluate.py 5
+
+This will replace the tiny synthetic corpus with real recipes and
+give a real measure of generalization.
+
+
+================================================================
+WHAT TO DO NEXT  (in order of impact)
+================================================================
+
+[1] USE A REAL DATASET  (biggest quality jump)
+    Right now the corpus is ~860 synthetic recipes. Real model
+    quality needs tens of thousands of real recipes.
+      - Download RecipeNLG: https://recipenlg.cs.put.poznan.pl/
+        (also on Kaggle: "RecipeNLG dataset")
+      - Or HuggingFace: "mbien/recipe_nlg"
+      - Place CSV in data/recipes.csv
+      - Write a small loader that reads the "ingredients" column
+        and feeds list[list[str]] to preprocess.build_corpus.
+      - In train_w2v.py bump: vector_size=100, min_count=5
+
+[2] BETTER NORMALIZATION
+    The regex in preprocess.py is crude. Improve by:
+      - Using spaCy lemmatizer (`en_core_web_sm`)
+      - Building a curated list of canonical ingredient names
+        (e.g. map "scallions" / "spring onions" / "green onions"
+        -> "scallion")
+      - Handling multi-word ingredients ("olive oil" should stay
+        as one token, not split)
+
+[3] EVALUATION SET
+    Create eval/pairs.json with ~30 hand-picked pairs:
+      {"butter": ["margarine", "ghee", "coconut oil"], ...}
+    Then write a script that computes top-5 accuracy. This lets
+    you measure if your changes are actually helping.
+
+[4] FASTTEXT INSTEAD OF WORD2VEC
+    Swap gensim.models.Word2Vec for FastText. It uses subword
+    info, so it can give vectors for unseen ingredients
+    (e.g. "buttermilk" even if it wasn't in vocab).
+
+[5] FINE-TUNE A TRANSFORMER
+    Once you have an eval set:
+      - Fine-tune DistilBERT on (ingredient, context) -> substitute
+      - Or use a sentence-transformer trained with contrastive
+        loss on (ingredient, substitute) pairs.
+
+[6] ADD QUANTITY CONVERSION
+    "1 cup butter" -> "7/8 cup oil + pinch salt".
+    Build a small lookup table of conversion ratios.
+
+[7] CUISINE-AWARE EMBEDDINGS
+    If your dataset has cuisine tags, train one model per cuisine
+    so "butter" in Indian recipes maps closer to "ghee" and in
+    American baking maps closer to "margarine".
+
+[8] DEPLOY THE STREAMLIT APP
+    Push to GitHub, deploy free on Streamlit Community Cloud:
+    https://streamlit.io/cloud
+
+
+================================================================
+WHAT TO INCLUDE IN YOUR PROJECT REPORT
+================================================================
+
+- Problem: ingredient substitution as an NLP problem
+- Distributional hypothesis (Firth, 1957): "you shall know a
+  word by the company it keeps"
+- Architecture diagram: corpus -> preprocess -> Word2Vec ->
+  optional MiniLM re-ranker -> dietary filter -> output
+- Why Word2Vec: skip-gram captures co-occurrence; recipes are
+  natural "bag-of-ingredients" sentences
+- Why MiniLM re-rank: Word2Vec ignores the dish; sentence
+  embeddings add context awareness without retraining
+- Evaluation: top-k accuracy on a curated test set
+- Limitations: only as good as the corpus; doesn't know flavor
+  chemistry; can suggest unsafe combos for allergies (hence
+  the rule-based filter)
+- Future work: items [4]-[7] above
+
+
+================================================================
+QUICK GLOSSARY
+================================================================
+
+Word2Vec      Neural model that learns dense vectors for words
+              based on neighboring words. Skip-gram = predicts
+              context from center word.
+Embedding     A dense vector (e.g. 64 numbers) representing a
+              word/ingredient.
+Cosine sim.   Measure of similarity between two vectors. 1.0 =
+              identical direction, 0 = unrelated.
+Corpus        The text dataset you train on.
+Skip-gram     Word2Vec variant. Better for rare words; what we
+              use here (sg=1).
+Sentence-     A model that produces one vector per sentence.
+ transformer  We use it for context re-ranking.
+MiniLM        all-MiniLM-L6-v2: tiny, fast sentence-transformer
+              (~80MB).
+================================================================

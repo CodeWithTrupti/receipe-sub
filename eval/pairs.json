@@ -1,0 +1,25 @@
+{
+  "_comment": "Hand-curated ground-truth substitutes. A model is 'correct' for an ingredient if AT LEAST ONE expected substitute appears in its top-K predictions.",
+  "pairs": {
+    "butter":          ["margarine", "coconut_oil", "shortening", "vegetable_oil", "ghee"],
+    "milk":            ["buttermilk", "almond_milk", "soy_milk", "oat_milk"],
+    "heavy_cream":     ["coconut_cream", "sour_cream", "creme_fraiche", "yogurt"],
+    "yogurt":          ["sour_cream", "creme_fraiche", "buttermilk"],
+    "sugar":           ["brown_sugar", "honey", "maple_syrup", "agave"],
+    "honey":           ["maple_syrup", "agave", "sugar"],
+    "all_purpose_flour": ["whole_wheat_flour", "spelt_flour", "oat_flour"],
+    "almond_flour":    ["oat_flour", "spelt_flour", "whole_wheat_flour"],
+    "parmesan":        ["pecorino", "feta", "mozzarella", "cheddar"],
+    "mozzarella":      ["ricotta", "feta", "cheddar", "parmesan"],
+    "olive_oil":       ["avocado_oil", "canola_oil", "vegetable_oil", "sesame_oil"],
+    "vegetable_oil":   ["canola_oil", "avocado_oil", "olive_oil", "coconut_oil"],
+    "chicken":         ["tofu", "tempeh", "chickpea", "lentil", "pork", "beef"],
+    "beef":            ["pork", "chicken", "lentil", "tempeh"],
+    "tofu":            ["tempeh", "chickpea", "lentil", "chicken"],
+    "onion":           ["shallot", "leek", "garlic"],
+    "garlic":          ["shallot", "onion", "leek"],
+    "lemon":           ["lime", "vinegar"],
+    "basil":           ["oregano", "parsley", "mint", "thyme", "cilantro"],
+    "cilantro":        ["parsley", "basil", "mint"]
+  }
+}

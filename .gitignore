@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+
+# trained models / large generated data — rebuild via train_w2v.py
+models/
+data/recipes.csv
+data/clean_ingredients.txt
+
+.DS_Store
+.idea/
+.vscode/
